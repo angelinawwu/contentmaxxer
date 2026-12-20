@@ -30,6 +30,7 @@ export default function Page() {
   const inputsRef = useRef<(() => RenderInputs) | null>(null);
   const fgVideoRef = useRef<HTMLVideoElement | null>(null);
   const fg2VideoRef = useRef<HTMLVideoElement | null>(null);
+  const videoErrorRef = useRef<string | null>(null);
   const [exporting, setExporting] = useState<null | "image" | "video">(null);
   const [progress, setProgress] = useState(0);
 
@@ -80,6 +81,15 @@ export default function Page() {
     const inputs = inputsRef.current();
     const { w, h } = outputDimensions(aspect, { w: customWidth, h: customHeight });
     const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    // Never fall back to a PNG when the user loaded a video: if the video
+    // element isn't usable, say why instead of exporting a still.
+    if (hasVideo && !fgVideoRef.current) {
+      alert(
+        videoErrorRef.current ??
+          "The video is still loading. Wait for it to appear in the preview, then export again.",
+      );
+      return;
+    }
     try {
       if (hasVideo && fgVideoRef.current) {
         setExporting("video");
@@ -171,6 +181,7 @@ export default function Page() {
               inputsRef.current = r.getInputs;
               fgVideoRef.current = r.fgVideo;
               fg2VideoRef.current = r.fg2Video;
+              videoErrorRef.current = r.videoError;
             }}
           />
         </main>

@@ -11,6 +11,8 @@ interface Props {
     getInputs: () => RenderInputs;
     fgVideo: HTMLVideoElement | null;
     fg2Video: HTMLVideoElement | null;
+    /** Why a foreground video couldn't be used, if it failed to load/decode */
+    videoError: string | null;
   }) => void;
 }
 
@@ -68,9 +70,12 @@ export function Canvas({ className, registerRefs }: Props) {
       getInputs: buildInputs,
       fgVideo: fgVid.el,
       fg2Video: fg2Vid.el,
+      videoError: fgVid.error ?? fg2Vid.error,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fgVid.el, fg2Vid.el, frameImg.el, state]);
+  }, [fgVid.el, fg2Vid.el, fgVid.error, fg2Vid.error, frameImg.el, state]);
+
+  const videoError = fgVid.error ?? fg2Vid.error;
 
   // render loop
   useEffect(() => {
@@ -108,6 +113,11 @@ export function Canvas({ className, registerRefs }: Props) {
             aspectRatio: `${w} / ${h}`,
           }}
         />
+        {videoError && (
+          <div className="absolute inset-x-6 bottom-6 mx-auto max-w-md rounded-xl border border-red-400/40 bg-red-950/80 backdrop-blur px-4 py-3 text-xs leading-relaxed text-red-100 break-words">
+            {videoError}
+          </div>
+        )}
       </div>
     </div>
   );

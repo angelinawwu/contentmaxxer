@@ -192,6 +192,11 @@ export async function recordVideo(opts: VideoExportOpts): Promise<Blob> {
     const tick = () => {
       if (cancelled) return reject(new Error("Cancelled"));
       if (encError) return reject(encError);
+      if (video.error || video2?.error) {
+        return reject(
+          new Error(`Source video failed to decode: ${(video.error ?? video2?.error)?.message ?? "unknown error"}`),
+        );
+      }
 
       renderFrame(ctx, opts.getInputs());
 
