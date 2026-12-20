@@ -110,7 +110,8 @@ export default function Page() {
       }
     } catch (err) {
       console.error(err);
-      alert("Export failed. See console for details.");
+      const msg = err instanceof Error ? err.message : String(err);
+      alert(`Export failed: ${msg}`);
     } finally {
       setExporting(null);
       setProgress(0);
