@@ -43,6 +43,26 @@ export async function recordVideo(opts: VideoExportOpts): Promise<Blob> {
   const W = Math.max(2, opts.width - (opts.width % 2));
   const H = Math.max(2, opts.height - (opts.height % 2));
 
+  // Pick the lowest H.264 level that fits this frame size and rate, then make
+  // sure this browser's encoder can actually do it before we start playback.
+  const codec = pickAvcCodec(W, H, fps);
+  // Scale bitrate with pixel count (10 Mbps at 1080x1920), capped at 50 Mbps.
+  const bitrate = Math.round(Math.min(50_000_000, Math.max(10_000_000, (10_000_000 * W * H) / (1080 * 1920))));
+  const encoderConfig = {
+    codec,
+    width: W,
+    height: H,
+    bitrate,
+    framerate: fps,
+    avc: { format: "avc" },
+  };
+  const support = await w.VideoEncoder.isConfigSupported(encoderConfig).catch(() => ({ supported: false }));
+  if (!support?.supported) {
+    throw new Error(
+      `Your browser can't encode H.264 video at ${W}×${H}. Try a smaller output size.`,
+    );
+  }
+
   // Canvas for compositing
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -106,14 +126,7 @@ export async function recordVideo(opts: VideoExportOpts): Promise<Blob> {
       encError = e;
     },
   });
-  videoEncoder.configure({
-    codec: "avc1.640028", // H.264 High@L4.0
-    width: W,
-    height: H,
-    bitrate: 10_000_000,
-    framerate: fps,
-    avc: { format: "avc" },
-  });
+  videoEncoder.configure(encoderConfig);
 
   // ---------- Audio encoder ----------
   let audioEncoder: any = null;
@@ -254,4 +267,40 @@ export async function recordVideo(opts: VideoExportOpts): Promise<Blob> {
   video.loop = prevLoop;
   if (video2) video2.loop = prevLoop2;
   return new Blob([buffer], { type: "video/mp4" });
+}
+
+// H.264 level limits (ITU-T H.264 Table A-1): max frame size in macroblocks
+// and max macroblocks per second, keyed by level_idc.
+const AVC_LEVELS: { idc: number; maxFs: number; maxMbps: number }[] = [
+  { idc: 31, maxFs: 3600, maxMbps: 108_000 },
+  { idc: 32, maxFs: 5120, maxMbps: 216_000 },
+  { idc: 40, maxFs: 8192, maxMbps: 245_760 },
+  { idc: 42, maxFs: 8704, maxMbps: 522_240 },
+  { idc: 50, maxFs: 22_080, maxMbps: 589_824 },
+  { idc: 51, maxFs: 36_864, maxMbps: 983_040 },
+  { idc: 52, maxFs: 36_864, maxMbps: 2_073_600 },
+  { idc: 60, maxFs: 139_264, maxMbps: 4_177_920 },
+  { idc: 61, maxFs: 139_264, maxMbps: 8_355_840 },
+  { idc: 62, maxFs: 139_264, maxMbps: 16_711_680 },
+];
+
+/** Codec string for H.264 High profile at the lowest level that fits W×H@fps. */
+export function pickAvcCodec(W: number, H: number, fps: number): string {
+  const wMbs = Math.ceil(W / 16);
+  const hMbs = Math.ceil(H / 16);
+  const frameMbs = wMbs * hMbs;
+  const level = AVC_LEVELS.find(
+    (l) =>
+      frameMbs <= l.maxFs &&
+      frameMbs * fps <= l.maxMbps &&
+      // Each dimension is also capped at sqrt(8 * MaxFS) macroblocks.
+      wMbs * wMbs <= 8 * l.maxFs &&
+      hMbs * hMbs <= 8 * l.maxFs,
+  );
+  if (!level) {
+    throw new Error(
+      `${W}×${H} is too large for H.264 video. Try a smaller output size (up to about 4096×4096).`,
+    );
+  }
+  return `avc1.6400${level.idc.toString(16).padStart(2, "0")}`;
 }
