@@ -46,6 +46,7 @@ export function useVideoSource(src: string | null, loop = true) {
     h: 0,
     duration: 0,
   });
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!src) {
@@ -56,8 +57,11 @@ export function useVideoSource(src: string | null, loop = true) {
       elRef.current = null;
       setEl(null);
       setDims({ w: 0, h: 0, duration: 0 });
+      setError(null);
       return;
     }
+    setError(null);
+    setEl(null);
     const v = document.createElement("video");
     v.src = src;
     v.crossOrigin = "anonymous";
@@ -69,8 +73,16 @@ export function useVideoSource(src: string | null, loop = true) {
       setDims({ w: v.videoWidth, h: v.videoHeight, duration: v.duration });
     };
     v.oncanplay = () => {
+      if (v.error) return;
       setEl(v);
       v.play().catch(() => undefined);
+    };
+    // A decode failure can happen before or after `canplay`. Either way the
+    // element is unusable, so drop it and surface the reason instead of
+    // silently leaving a frozen (or missing) foreground.
+    v.onerror = () => {
+      setEl(null);
+      setError(describeMediaError(v.error));
     };
     elRef.current = v;
     return () => {
@@ -79,8 +91,28 @@ export function useVideoSource(src: string | null, loop = true) {
       v.load();
       v.onloadedmetadata = null;
       v.oncanplay = null;
+      v.onerror = null;
     };
   }, [src, loop]);
 
-  return { el, dims };
+  return { el, dims, error };
+}
+
+function describeMediaError(err: MediaError | null): string {
+  const detail = err?.message ? ` (${err.message})` : "";
+  switch (err?.code) {
+    case MediaError.MEDIA_ERR_DECODE:
+      return (
+        "Your browser couldn't decode this video: the file's video data is corrupted or " +
+        "doesn't match its own headers. Re-export or re-record it from the original app, " +
+        "then try again." + detail
+      );
+    case MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
+      return (
+        "This video format or codec isn't supported by your browser. Try an H.264 MP4 or a WebM." +
+        detail
+      );
+    default:
+      return "The video failed to load." + detail;
+  }
 }
