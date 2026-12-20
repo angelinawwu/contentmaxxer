@@ -38,8 +38,10 @@ export async function recordVideo(opts: VideoExportOpts): Promise<Blob> {
   }
 
   const fps = opts.fps ?? 30;
-  const W = opts.width;
-  const H = opts.height;
+  // H.264 (4:2:0) requires even frame dimensions; custom sizes can be odd,
+  // so round down to the nearest even number (at most a 1px difference).
+  const W = Math.max(2, opts.width - (opts.width % 2));
+  const H = Math.max(2, opts.height - (opts.height % 2));
 
   // Canvas for compositing
   const canvas = document.createElement("canvas");
@@ -198,7 +200,7 @@ export async function recordVideo(opts: VideoExportOpts): Promise<Blob> {
         );
       }
 
-      renderFrame(ctx, opts.getInputs());
+      renderFrame(ctx, { ...opts.getInputs(), width: W, height: H });
 
       // Use a strictly monotonic frame-index-based timestamp; video.currentTime
       // can briefly regress (loop wrap, buffering) which breaks the muxer.
